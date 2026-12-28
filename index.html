@@ -305,15 +305,30 @@ function render(){
   app.replaceChildren(...kids);
   app.classList.toggle('covers',kv.mode==='cover');
   app.querySelectorAll('.row').forEach(r=>r.scrollLeft=scroll[r.dataset.s]||0);
-  if(openId)showOpen(false);else app.classList.remove('open');
+  if(openId)showOpen(false);else{app.classList.remove('open');if(peekId)peek(peekId)}
 }
 async function pick(g){if(openId)await back();genre=g;render()}
-function tap(id){if(openId===id)return back();const first=!openId;openId=id;if(first)layer(()=>{openId=null;closeDetail()});showOpen(true)}
+// ホームでは1回目のタップでその本だけ表紙にし、もう一度タップで詳細を開く
+let peekId=null;
+function peek(id){
+  peekId=id;
+  app.querySelectorAll('.bk').forEach(e=>e.classList.toggle('sel',!!id&&e.dataset.id===id));
+  const el=id&&app.querySelector('.bk.sel');if(!el)return;
+  const row=el.closest('.row'),t0=performance.now();
+  (function f(){ // 広がった表紙が棚からはみ出さない分だけスクロールする
+    const a=el.getBoundingClientRect(),b=row.getBoundingClientRect(),m=18;
+    if(a.right>b.right-m)row.scrollLeft+=Math.min(a.right-b.right+m,a.left-b.left-m);else if(a.left<b.left+m)row.scrollLeft-=b.left+m-a.left;
+    if(performance.now()-t0<400&&peekId===id&&el.isConnected)requestAnimationFrame(f);
+  })();
+}
+app.addEventListener('click',e=>{if(peekId&&!openId&&!e.target.closest('.bk'))peek(null)});
+function tap(id){if(!openId&&kv.mode==='spine'&&peekId!==id)return peek(id);openDetail(id)}
+function openDetail(id){if(openId===id)return back();peekId=null;const first=!openId;openId=id;if(first)layer(()=>{openId=null;closeDetail()});showOpen(true)}
 function closeDetail(){
   app.querySelectorAll('.bk.sel').forEach(e=>e.classList.remove('sel'));
   const d=app.querySelector('.det');if(d)d.remove();app.classList.remove('open');
 }
-function openBook(b){if(genre&&!(b.genres||[]).includes(genre))genre=null;render();requestAnimationFrame(()=>tap(b.id))}
+function openBook(b){if(genre&&!(b.genres||[]).includes(genre))genre=null;peekId=null;render();requestAnimationFrame(()=>openDetail(b.id))}
 function showOpen(anim){
   const b=books.find(x=>x.id===openId);if(!b)return;
   app.classList.add('open');

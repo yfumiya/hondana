@@ -47,7 +47,9 @@ sup{font-size:.68em;font-weight:500;margin-left:2px;vertical-align:super;line-he
 .row::-webkit-scrollbar,.gen::-webkit-scrollbar{display:none}
 .in{height:100%;width:max-content;display:flex;align-items:flex-end;gap:.6cqh;padding:12px var(--pad) 5px}
 /* ホームでの本の大きさ。1で棚いっぱい */
-.in{--z:.88}.app.open .in{--z:1}
+.in{--z:.88}.app.open .in,.app.rows .in{--z:1}
+/* 3段の構成。.rows がなければ、上に1段・下に左右2つの構成 */
+.app.rows .shelves{grid-template:repeat(3,minmax(0,1fr))/minmax(0,1fr);gap:10px 0}
 .app.open .shelves{flex:none;height:min(40dvh,340px);display:block;padding-bottom:10px}
 .app.open .shelf{height:100%}
 .app.open .shelf:not(.on){display:none}
@@ -199,7 +201,7 @@ const openDB=()=>new Promise((ok,ng)=>{const r=indexedDB.open('hondana',1);
   r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)});
 const tx=(store,mode,fn)=>new Promise((ok,ng)=>{const t=db.transaction(store,mode),r=fn(t.objectStore(store));
   t.oncomplete=()=>ok(r&&r.result);t.onerror=t.onabort=()=>ng(t.error)});
-let books=[],kv={mode:'spine',addTo:'want',gkey:'',backup:0};
+let books=[],kv={mode:'spine',addTo:'want',layout:'rows',gkey:'',backup:0};
 async function save(b){
   if(!books.some(x=>x.id===b.id))books.push(b);
   try{await tx('books','readwrite',s=>s.put(b))}catch(e){toast('Couldn’t save. Check your phone’s free storage.');throw e}
@@ -305,6 +307,7 @@ function render(){
     })));
   }
   app.replaceChildren(...kids);
+  app.classList.toggle('rows',kv.layout==='rows');
   app.classList.toggle('covers',kv.mode==='cover');
   app.querySelectorAll('.row').forEach(r=>r.scrollLeft=scroll[r.dataset.s]||0);
   if(openId)showOpen(false);else{app.classList.remove('open');if(peekId)peek(peekId)}
@@ -640,6 +643,7 @@ function recordPage(){
       h('div',{class:'big'},h('div',{},h('b',{},L.length),h('span',{},L.length===1?'book':'books')),h('div',{},h('b',{},pg.toLocaleString()),h('span',{},'pages'))),
       h('div',{class:'bars',role:'img','aria-label':m.map((n,i)=>`${MON[i]}: ${n}`).join(', ')},m.map((n,i)=>h('div',{},n?h('em',{},n):null,h('i',{class:n?'':'z',style:n?`height:${n/mx*100}px`:''}),i+1))),
       h('div',{class:'set'},
+        h('button',{type:'button',onclick:()=>{setKV('layout',kv.layout==='rows'?'split':'rows');render();draw()}},'Home layout',h('small',{},kv.layout==='rows'?'3 rows':'Split')),
         h('button',{type:'button',onclick:()=>exportFile().then(draw)},'Export backup',h('small',{},kv.backup?'Last: '+fmt(kv.backup):'None yet')),
         h('button',{type:'button',onclick:()=>file.click()},'Import backup'),
         h('label',{},'Google Books key',key)),file);

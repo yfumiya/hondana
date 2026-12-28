@@ -386,21 +386,22 @@ const to13=s=>{s=s.replace(/[-\s]/g,'').toUpperCase();if(/^97[89]\d{10}$/.test(s
 const cleanAuthor=a=>(a||'').split(/\s*[;；]\s*|\s{1,}(?=[^\s,，／/]+[,，／/])/).map(x=>{
   x=x.replace(/[,，]?\s*\d{4}-(\d{4})?\.?/g,'').replace(/[／/]?(著|作|訳|編|編著|監修|絵|文|他)$/,'').trim();
   return isJa(x)?x.replace(/[,，／/\s]+/g,''):x.replace(/[／/]+$/,'')}).filter(Boolean).slice(0,3).join('、');
+const ndl=i=>'https://images.weserv.nl/?url='+encodeURIComponent(`ssl:ndlsearch.ndl.go.jp/thumbnail/${i}.jpg`)+'&h=200&we';
 function fromBD(r){
   if(!r)return null;const s=r.summary;let pages=0;
   const ex=r.onix&&r.onix.DescriptiveDetail&&r.onix.DescriptiveDetail.Extent;
   (Array.isArray(ex)?ex:[]).forEach(e=>{const n=parseInt(e.ExtentValue);if(n>10)pages=n});
-  return {title:[s.title,s.volume].filter(Boolean).join(' '),author:cleanAuthor(s.author),publisher:s.publisher||'',series:s.series||'',isbn:s.isbn,pages,year:(s.pubdate||'').slice(0,4),thumb:s.cover||'',covers:s.cover?[s.cover]:[]};
+  return {title:[s.title,s.volume].filter(Boolean).join(' ').replace(/[(（][ァ-ヶー・\s]+[)）]\.?/g,'').trim(),author:cleanAuthor(s.author),publisher:s.publisher||'',series:s.series||'',isbn:s.isbn,pages,year:(s.pubdate||'').slice(0,4),thumb:s.cover||'',covers:s.cover?[s.cover]:[]};
 }
 function fromOL(d,isbn){
   const e=d.editions&&d.editions.docs&&d.editions.docs[0]||{};
   const one=!!isbn;let title=(one&&e.title)||d.title||'';
   if(isJa(title))title=title.replace(/\s*\([\x20-\x7e\u00c0-\u024f]+\)$/,'');
   const cid=(one&&e.cover_i)||d.cover_i;
-  const ei=((e.isbn||[]).map(to13).filter(Boolean))[0]||'';
+  const es=(e.isbn||[]).map(to13).filter(Boolean),jp=isJa(title)?es.find(x=>x.startsWith('9784')):'',ei=jp||es[0]||'';
   const same=e.title&&e.title.toLowerCase()===(d.title||'').toLowerCase();
-  return {title,author:(d.author_name||[]).filter((x,i,a)=>a.indexOf(x)===i).slice(0,2).join('、'),publisher:(e.publisher||[])[0]||'',isbn:isbn||(same?ei:''),pages:d.number_of_pages_median||0,year:d.first_publish_year||'',
-    thumb:cid?`https://covers.openlibrary.org/b/id/${cid}-M.jpg`:'',covers:cid?[`https://covers.openlibrary.org/b/id/${cid}-L.jpg`]:[]};
+  return {title,author:(d.author_name||[]).filter((x,i,a)=>a.indexOf(x)===i).slice(0,2).join('、'),publisher:(e.publisher||[])[0]||'',isbn:isbn||(same||jp?ei:''),pages:d.number_of_pages_median||0,year:d.first_publish_year||'',
+    thumb:jp?ndl(jp):cid?`https://covers.openlibrary.org/b/id/${cid}-M.jpg`:'',covers:cid?[`https://covers.openlibrary.org/b/id/${cid}-L.jpg`]:[]};
 }
 function fromG(v){
   const i=v.volumeInfo||{},ids=(i.industryIdentifiers||[]).map(x=>to13(x.identifier||'')).filter(Boolean);
@@ -424,6 +425,7 @@ async function byISBN(i){
       if(!hit)hit=r;else{hit.pages=hit.pages||r.pages;hit.covers.push(...r.covers);hit.thumb=hit.thumb||r.thumb}}catch(e){failed++}
   }
   if(!hit&&failed)throw new Error('net');
+  if(hit&&i.startsWith('9784')){hit.alt=hit.thumb;hit.thumb=ndl(i)}
   return hit;
 }
 async function byText(q){
@@ -508,7 +510,7 @@ function addPage(){
     }
   }
   const resRow=(d,fn,note)=>h('button',{class:'res',type:'button',onclick:fn},
-    h('div',{class:'th'},d.thumb&&h('img',{src:d.thumb,alt:'',loading:'lazy',referrerpolicy:'no-referrer',onerror:e=>e.target.remove()})),
+    h('div',{class:'th'},d.thumb&&h('img',{src:d.thumb,alt:'',loading:'lazy',referrerpolicy:'no-referrer',onerror:e=>{if(d.alt&&e.target.src!==d.alt)e.target.src=d.alt;else e.target.remove()}})),
     h('div',{},h('b',{},d.title),h('span',{},d.author||''),h('span',{},note||[d.publisher,d.year].filter(Boolean).join('・'))));
   async function go(){
     const q=inp.value.trim(),n=++seq;if(!q){out.replaceChildren(manual());return}

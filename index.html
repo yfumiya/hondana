@@ -187,7 +187,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const hash=s=>{let x=2166136261;for(const c of s){x^=c.codePointAt(0);x=Math.imul(x,16777619)}x^=x>>>15;x=Math.imul(x,2246822507);return (x^x>>>13)>>>0};
 const isJa=s=>/[\u3040-\u30ff\u3400-\u9fff]/.test(s||'');
-const ST=[['want','未読'],['reading','読書中'],['read','読了']];
+const ST=[['want','To Read'],['reading','Reading'],['read','Read']];
 
 /* ---------- storage (IndexedDB) ---------- */
 let db;

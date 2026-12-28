@@ -1,5 +1,5 @@
 // オフライン用。アプリ本体だけを保存し、本の検索や表紙の取得には関わらない。
-const VERSION = 'hondana-v5';
+const VERSION = 'hondana-v6';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()

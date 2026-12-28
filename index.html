@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Hondana</title>
-<meta name="description" content="背表紙で並べる読書記録">
+<meta name="description" content="A reading log arranged by book spines">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f0f10" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -15,7 +15,7 @@
 --sans:Inter,Roboto,"Noto Sans JP","Noto Sans CJK JP","Hiragino Sans",system-ui,sans-serif;--serif:"Noto Serif JP","Noto Serif CJK JP","Hiragino Mincho ProN",serif;--pad:18px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overscroll-behavior:none}
-body{font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+body{-webkit-locale:"ja";font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
 button,input,textarea{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -200,7 +200,7 @@ const tx=(store,mode,fn)=>new Promise((ok,ng)=>{const t=db.transaction(store,mod
 let books=[],kv={mode:'spine',addTo:'want',gkey:'',backup:0};
 async function save(b){
   if(!books.some(x=>x.id===b.id))books.push(b);
-  try{await tx('books','readwrite',s=>s.put(b))}catch(e){toast('保存できませんでした。空き容量を確認してください');throw e}
+  try{await tx('books','readwrite',s=>s.put(b))}catch(e){toast('Couldn’t save. Check your phone’s free storage.');throw e}
 }
 const setKV=(k,v)=>{kv[k]=v;return tx('kv','readwrite',s=>s.put(v,k))};
 async function removeBook(b){books=books.filter(x=>x!==b);await tx('books','readwrite',s=>s.delete(b.id))}
@@ -256,6 +256,8 @@ function look(b){
 // 文字数から、背の高さに収まる文字サイズ（cqh）を求める
 const ems=s=>[...s].reduce((n,c)=>n+(/[\x20-\u024f]/.test(c)?.6:1.05),0);
 const fit=(s,room,max,min)=>Math.max(min,Math.min(max,room/ems(s)));
+// 以前の版で「、」区切りで保存した欧文の著者名は「, 」で見せる
+const byline=b=>isJa(b.author)?b.author:(b.author||'').replace(/、/g,', ');
 function bookEl(b,onclick){
   const L=look(b),name=(b.author||'').split(/[、,]/)[0],full=L.height*92;
   const fs=fit(b.title,full*(L.kind===1||L.kind===4?.62:L.kind===3?.56:.6),Math.min(L.width*.56,.082)*92,3.1);
@@ -265,7 +267,7 @@ function bookEl(b,onclick){
     :h('div',{class:`sp v${L.kind} ${L.serif?'serif':''}`},
       L.kind===4&&h('div',{class:'sl',style:`background-image:url(${b.coverUrl||url(b.cover)})`}),
       h('div',{class:'t'},b.title),b.author&&h('div',{class:'a'},name));
-  const made=()=>h('div',{class:'cv gc '+(L.serif?'serif':'')},h('b',{},b.title),h('span',{},b.author||''));
+  const made=()=>h('div',{class:'cv gc '+(L.serif?'serif':'')},h('b',{},b.title),h('span',{},byline(b)));
   const stored=()=>b.cover?h('div',{class:'cv'},h('img',{src:url(b.cover),alt:'',loading:'lazy'})):made();
   const cv=b.coverUrl?h('div',{class:'cv'},h('img',{src:b.coverUrl,alt:'',loading:'lazy',referrerpolicy:'no-referrer',onerror:()=>cv.replaceWith(stored())})):stored();
   return h('button',{class:'bk',type:'button',style:vars,'data-id':b.id,'aria-label':b.title+(b.author?' '+b.author:''),onclick},sp,cv);
@@ -283,16 +285,16 @@ function render(){
   const gs=allGenres();if(genre&&!gs.some(g=>g[0]===genre))genre=null;
   const mb=(m,l)=>h('button',{type:'button','aria-pressed':String(kv.mode===m),'aria-label':l,onclick:()=>{setKV('mode',m);app.classList.toggle('covers',m==='cover');app.querySelectorAll('#mode button').forEach((x,i)=>x.setAttribute('aria-pressed',String((i===0)===(m==='spine'))))}},icon(m,22));
   const head=h('header',{},h('div',{class:'brand'},'Hondana'),
-    books.length>0&&h('div',{class:'seg',id:'mode'},mb('spine','背表紙で表示'),mb('cover','表紙で表示')),
-    ib('chart','記録と設定',recordPage,needBackup()?'dot':''),ib('plus','本を追加',addPage));
+    books.length>0&&h('div',{class:'seg',id:'mode'},mb('spine','Show spines'),mb('cover','Show covers')),
+    ib('chart','Stats and settings',recordPage,needBackup()?'dot':''),ib('plus','Add a book',addPage));
   const kids=[head];
   if(!books.length){
     const hs=[70,100,84,112,92,76,104];
     kids.push(h('div',{class:'empty'},h('div',{class:'g'},hs.map((x,i)=>h('i',{style:`height:${x}%;max-height:130px;width:${16+i*7%15}px;background:${css(PAL[[0,1,4,3,10,8,9][i]])}`}))),
-      h('button',{class:'pri sm',type:'button',onclick:addPage},'最初の本を追加')));
+      h('button',{class:'pri sm',type:'button',onclick:addPage},'Add your first book')));
   }else{
     if(gs.length)kids.push(h('div',{class:'gen'},
-      h('button',{type:'button','aria-pressed':String(!genre),onclick:()=>pick(null)},'すべて',h('sup',{},books.length)),
+      h('button',{type:'button','aria-pressed':String(!genre),onclick:()=>pick(null)},'All',h('sup',{},books.length)),
       gs.map(([g,n])=>h('button',{type:'button','aria-pressed':String(genre===g),onclick:()=>pick(g)},g,h('sup',{},n)))));
     kids.push(h('div',{class:'shelves'},ST.map(([s,l])=>{
       const L=listOf(s);
@@ -327,7 +329,8 @@ function showOpen(anim){
   }
 }
 /* ---------- detail ---------- */
-const fmt=t=>{const d=new Date(t);return `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}`};
+const MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const fmt=t=>{const d=new Date(t);return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`};
 const upd=async b=>{await save(b);render()};
 function setStatus(b,s){
   if(b.status===s)return;
@@ -337,7 +340,7 @@ function setStatus(b,s){
   if(s!=='read')b.finished='';
 }
 function detail(b){
-  const meta=[b.publisher,b.pages&&b.pages+'ページ'].filter(Boolean).join('・');
+  const meta=[b.publisher,b.pages&&b.pages+(b.pages===1?' page':' pages')].filter(Boolean).join(' · ');
   const chips=h('div',{class:'chips'});
   const names=[...new Set([...allGenres().map(g=>g[0]),...(b.genres||[])])];
   names.forEach(g=>chips.append(h('button',{class:'chip',type:'button','aria-pressed':String((b.genres||[]).includes(g)),onclick:()=>{
@@ -345,39 +348,39 @@ function detail(b){
     if(has&&genre===g)genre=null;upd(b)}},g)));
   const plus=h('button',{class:'chip',type:'button',onclick:()=>{
     let done=false;const fin=()=>{if(done)return;done=true;const v=inp.value.trim();if(v&&!(b.genres||[]).includes(v)){b.genres=[...(b.genres||[]),v];upd(b)}else inp.replaceWith(plus)};
-    const inp=h('input',{class:'chip',maxlength:20,'aria-label':'新しいジャンル',enterkeyhint:'done',onblur:fin,onkeydown:e=>{if(e.key==='Enter'&&!e.isComposing)fin()}});
-    plus.replaceWith(inp);inp.focus()}},'＋ ジャンル');
+    const inp=h('input',{class:'chip',maxlength:20,'aria-label':'New genre',enterkeyhint:'done',onblur:fin,onkeydown:e=>{if(e.key==='Enter'&&!e.isComposing)fin()}});
+    plus.replaceWith(inp);inp.focus()}},'+ Genre');
   chips.append(plus);
   const del=h('button',{class:'lnk',type:'button',onclick:async()=>{
-    if(!del.classList.contains('arm')){del.classList.add('arm');del.textContent='もう一度押すと削除';setTimeout(()=>{del.classList.remove('arm');del.textContent='削除'},3000);return}
-    await back();await removeBook(b);render();toast('削除しました')}},'削除');
+    if(!del.classList.contains('arm')){del.classList.add('arm');del.textContent='Tap again to delete';setTimeout(()=>{del.classList.remove('arm');del.textContent='Delete'},3000);return}
+    await back();await removeBook(b);render();toast('Deleted')}},'Delete');
   return h('div',{class:'det'},
-    h('div',{class:'dh'},h('div',{},h('h1',{},b.title),b.author&&h('div',{class:'by'},b.author),meta&&h('div',{class:'mt'},meta)),ib('x','閉じる',()=>back())),
+    h('div',{class:'dh'},h('div',{},h('h1',{},b.title),b.author&&h('div',{class:'by'},byline(b)),meta&&h('div',{class:'mt'},meta)),ib('x','Close',()=>back())),
     h('div',{class:'seg'},ST.map(([s,l])=>h('button',{type:'button','aria-pressed':String(b.status===s),onclick:()=>{setStatus(b,s);upd(b)}},l))),
     b.status==='read'&&h('div',{class:'done'},
-      h('input',{class:'date',type:'date','aria-label':'読了日',value:b.finished||'',max:today(),onchange:e=>{b.finished=e.target.value;upd(b)}}),
-      h('div',{class:'stars',role:'group','aria-label':'評価'},[1,2,3,4,5].map(n=>h('button',{type:'button',class:n<=(b.rating||0)?'on':'','aria-label':`${n}点`,onclick:()=>{b.rating=b.rating===n?0:n;upd(b)}},icon('star',26))))),
+      h('input',{class:'date',type:'date','aria-label':'Date finished',value:b.finished||'',max:today(),onchange:e=>{b.finished=e.target.value;upd(b)}}),
+      h('div',{class:'stars',role:'group','aria-label':'Rating'},[1,2,3,4,5].map(n=>h('button',{type:'button',class:n<=(b.rating||0)?'on':'','aria-label':`${n} of 5`,onclick:()=>{b.rating=b.rating===n?0:n;upd(b)}},icon('star',26))))),
     chips,
     h('div',{class:'memos'},
-      [...(b.memos||[])].reverse().map(m=>h('button',{class:'memo',type:'button',onclick:()=>memoPage(b,m)},h('p',{},m.text),h('small',{},[m.page&&'p.'+m.page,fmt(m.at)].filter(Boolean).join('　')))),
-      h('button',{class:'memo new',type:'button',onclick:()=>memoPage(b)},'＋ メモを書く')),
+      [...(b.memos||[])].reverse().map(m=>h('button',{class:'memo',type:'button',onclick:()=>memoPage(b,m)},h('p',{},m.text),h('small',{},[m.page&&'p.'+m.page,fmt(m.at)].filter(Boolean).join('  ·  ')))),
+      h('button',{class:'memo new',type:'button',onclick:()=>memoPage(b)},'+ Add a note')),
     h('div',{class:'acts'},
-      h('button',{class:'lnk',type:'button',onclick:()=>shoot(async(blob,r)=>{b.photo=blob;b.photoR=Math.min(.45,Math.max(.03,r));await upd(b)},'spine')},'背表紙を撮る'),
-      b.photo?h('button',{class:'lnk',type:'button',onclick:()=>{b.photo=null;upd(b)}},'自動の背表紙に戻す')
-        :h('button',{class:'lnk',type:'button',onclick:()=>{b.design=(b.design||0)+1;upd(b)}},'背表紙を変える'),
-      h('button',{class:'lnk',type:'button',onclick:()=>formPage(b)},'編集'),del));
+      h('button',{class:'lnk',type:'button',onclick:()=>shoot(async(blob,r)=>{b.photo=blob;b.photoR=Math.min(.45,Math.max(.03,r));await upd(b)},'spine')},'Photograph spine'),
+      b.photo?h('button',{class:'lnk',type:'button',onclick:()=>{b.photo=null;upd(b)}},'Use generated spine')
+        :h('button',{class:'lnk',type:'button',onclick:()=>{b.design=(b.design||0)+1;upd(b)}},'Change design'),
+      h('button',{class:'lnk',type:'button',onclick:()=>formPage(b)},'Edit'),del));
 }
 function memoPage(b,m){
-  const t=h('textarea',{class:'wr','aria-label':'メモ',value:m?m.text:''});
-  const p=h('input',{class:'pgn',inputmode:'numeric',placeholder:'ページ','aria-label':'ページ',value:m&&m.page||''});
+  const t=h('textarea',{class:'wr','aria-label':'Note',value:m?m.text:''});
+  const p=h('input',{class:'pgn',inputmode:'numeric',placeholder:'Page','aria-label':'Page',value:m&&m.page||''});
   const del=m&&h('button',{class:'lnk',type:'button',style:'padding:0 10px',onclick:async()=>{
-    if(!del.classList.contains('arm')){del.classList.add('arm');del.textContent='もう一度押すと削除';return}
-    b.memos=b.memos.filter(x=>x!==m);await back();upd(b)}},'削除');
-  page('',h('div',{class:'bar'},ib('back','戻る',()=>back()),h('div',{class:'sp1'}),del,p,
+    if(!del.classList.contains('arm')){del.classList.add('arm');del.textContent='Tap again to delete';return}
+    b.memos=b.memos.filter(x=>x!==m);await back();upd(b)}},'Delete');
+  page('',h('div',{class:'bar'},ib('back','Back',()=>back()),h('div',{class:'sp1'}),del,p,
     h('button',{class:'pri sm',type:'button',onclick:async()=>{
       const v=t.value.trim();if(!v){await back();return}
       if(m){m.text=v;m.page=p.value.trim()}else b.memos=[...(b.memos||[]),{id:uid(),text:v,page:p.value.trim(),at:Date.now()}];
-      await back();upd(b)}},'保存')),t);
+      await back();upd(b)}},'Save')),t);
   if(!m)t.focus();
 }
 
@@ -388,7 +391,7 @@ const to13=s=>{s=s.replace(/[-\s]/g,'').toUpperCase();if(/^97[89]\d{10}$/.test(s
 // 「川端, 康成, 1899-1972」→「川端康成」
 const cleanAuthor=a=>(a||'').split(/\s*[;；]\s*|\s{1,}(?=[^\s,，／/]+[,，／/])/).map(x=>{
   x=x.replace(/[,，]?\s*\d{4}-(\d{4})?\.?/g,'').replace(/[／/]?(著|作|訳|編|編著|監修|絵|文|他)$/,'').trim();
-  return isJa(x)?x.replace(/[,，／/\s]+/g,''):x.replace(/[／/]+$/,'')}).filter(Boolean).slice(0,3).join('、');
+  return isJa(x)?x.replace(/[,，／/\s]+/g,''):x.replace(/[／/]+$/,'')}).filter(Boolean).slice(0,3).join(isJa(a)?'、':', ');
 // 国立国会図書館の書影は、公式の案内どおり<img>で直接表示する
 const ndl=i=>`https://ndlsearch.ndl.go.jp/thumbnail/${i}.jpg`;
 function fromBD(r){
@@ -406,14 +409,14 @@ function fromOL(d,isbn){
   const cid=(one&&e.cover_i)||(ja?0:d.cover_i);
   const es=(e.isbn||[]).map(to13).filter(Boolean),jp=isJa(title)?es.find(x=>x.startsWith('9784')):'',ei=jp||es[0]||'';
   const same=e.title&&e.title.toLowerCase()===(d.title||'').toLowerCase();
-  return {title,author:(d.author_name||[]).filter((x,i,a)=>a.indexOf(x)===i).slice(0,2).join('、'),publisher:(e.publisher||[])[0]||'',isbn:isbn||(same||jp?ei:''),pages:ja?0:d.number_of_pages_median||0,year:d.first_publish_year||'',
+  return {title,author:(d.author_name||[]).filter((x,i,a)=>a.indexOf(x)===i).slice(0,2).join(isJa((d.author_name||[])[0])?'、':', '),publisher:(e.publisher||[])[0]||'',isbn:isbn||(same||jp?ei:''),pages:ja?0:d.number_of_pages_median||0,year:d.first_publish_year||'',
     thumb:jp?ndl(jp):cid?`https://covers.openlibrary.org/b/id/${cid}-M.jpg`:'',covers:cid?[`https://covers.openlibrary.org/b/id/${cid}-L.jpg`]:[]};
 }
 function fromG(v){
   const i=v.volumeInfo||{},ids=(i.industryIdentifiers||[]).map(x=>to13(x.identifier||'')).filter(Boolean);
   const th=i.imageLinks&&(i.imageLinks.thumbnail||i.imageLinks.smallThumbnail)||'';
   const s=th.replace(/^http:/,'https:').replace('&edge=curl','');
-  return {title:[i.title,i.subtitle].filter(Boolean).join(' '),author:(i.authors||[]).slice(0,3).join('、'),publisher:i.publisher||'',isbn:ids[0]||'',pages:i.pageCount||0,year:(i.publishedDate||'').slice(0,4),thumb:s,covers:s?[s]:[]};
+  return {title:[i.title,i.subtitle].filter(Boolean).join(' '),author:(i.authors||[]).slice(0,3).join(isJa((i.authors||[])[0])?'、':', '),publisher:i.publisher||'',isbn:ids[0]||'',pages:i.pageCount||0,year:(i.publishedDate||'').slice(0,4),thumb:s,covers:s?[s]:[]};
 }
 const OLF='fields=title,author_name,cover_i,number_of_pages_median,first_publish_year,editions,editions.title,editions.isbn,editions.publisher,editions.cover_i';
 const G='https://www.googleapis.com/books/v1/volumes?';
@@ -488,32 +491,32 @@ async function addFound(d){
 function addPage(){
   let seq=0,timer,stream=null;
   const out=h('div');
-  const inp=h('input',{type:'text',placeholder:'題名・著者名・ISBN','aria-label':'題名・著者名・ISBNで検索',enterkeyhint:'search',autocomplete:'off',autocorrect:'off',spellcheck:'false',
+  const inp=h('input',{type:'text',placeholder:'Title, author or ISBN','aria-label':'Search by title, author or ISBN',enterkeyhint:'search',autocomplete:'off',autocorrect:'off',spellcheck:'false',
     oninput:()=>{clearTimeout(timer);timer=setTimeout(go,650)},onkeydown:e=>{if(e.key==='Enter'&&!e.isComposing){clearTimeout(timer);go();inp.blur()}}});
-  const seg=h('div',{class:'seg',role:'group','aria-label':'追加先'},ST.map(([s,l])=>h('button',{type:'button','aria-pressed':String(kv.addTo===s),onclick:e=>{setKV('addTo',s);[...seg.children].forEach(c=>c.setAttribute('aria-pressed',String(c===e.currentTarget)))}},l)));
-  const manual=(t)=>h('button',{class:'lnk und',type:'button',onclick:()=>formPage(null,t)},'手入力で追加');
+  const seg=h('div',{class:'seg',role:'group','aria-label':'Add to'},ST.map(([s,l])=>h('button',{type:'button','aria-pressed':String(kv.addTo===s),onclick:e=>{setKV('addTo',s);[...seg.children].forEach(c=>c.setAttribute('aria-pressed',String(c===e.currentTarget)))}},l)));
+  const manual=(t)=>h('button',{class:'lnk und',type:'button',onclick:()=>formPage(null,t)},'Add manually');
   const cam=h('div');
   function stop(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}cam.replaceChildren()}
   async function scan(){
     if(stream){stop();return}
     inp.blur();
-    if(!('BarcodeDetector' in window)){toast('このブラウザはバーコードに対応していません。ISBNを入力してください');return}
+    if(!('BarcodeDetector' in window)){toast('This browser can’t scan barcodes. Type the ISBN instead.');return}
     try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}})}
-    catch(e){toast('カメラを使えません。Chromeの設定で許可してください');return}
+    catch(e){toast('Can’t use the camera. Allow it in Chrome’s settings.');return}
     if(!el.isConnected){stop();return}
     const v=h('video',{playsinline:true,muted:true});v.muted=true;v.srcObject=stream;
-    out.replaceChildren();cam.replaceChildren(h('div',{class:'cam'},v),h('p',{class:'msg'},'978で始まるバーコードに合わせてください'));
+    out.replaceChildren();cam.replaceChildren(h('div',{class:'cam'},v),h('p',{class:'msg'},'Point at the barcode that starts with 978'));
     await v.play().catch(()=>{});
     const det=new BarcodeDetector({formats:['ean_13']}),mine=stream,seen=new Set();
     while(stream===mine){
       try{
         const c=(await det.detect(v)).map(x=>x.rawValue).find(x=>/^97[89]\d{10}$/.test(x)&&!seen.has(x));
         if(c){seen.add(c);if(navigator.vibrate)navigator.vibrate(40);
-          const row=h('p',{class:'msg'},c+' を調べています');out.prepend(row);
+          const row=h('p',{class:'msg'},'Looking up '+c);out.prepend(row);
           try{const d=await byISBN(c);
-            if(!d)row.replaceWith(h('p',{class:'msg'},c+' は見つかりませんでした。',manual({isbn:c})));
-            else{const r=await addFound(d);render();row.replaceWith(resRow(d,async()=>{await back();openBook(r.b)},r.dup?'すでに本棚にあります':'追加しました'))}
-          }catch(e){seen.delete(c);row.textContent='通信できませんでした。もう一度かざしてください'}
+            if(!d)row.replaceWith(h('p',{class:'msg'},c+' not found. ',manual({isbn:c})));
+            else{const r=await addFound(d);render();row.replaceWith(resRow(d,async()=>{await back();openBook(r.b)},r.dup?'Already on your shelf':'Added'))}
+          }catch(e){seen.delete(c);row.textContent='No connection. Scan it again.'}
         }
       }catch(e){}
       await new Promise(r=>setTimeout(r,220));
@@ -521,25 +524,25 @@ function addPage(){
   }
   const resRow=(d,fn,note)=>h('button',{class:'res',type:'button',onclick:fn},
     h('div',{class:'th'},d.thumb&&h('img',{src:d.thumb,alt:'',loading:'lazy',referrerpolicy:'no-referrer',onerror:e=>{if(d.alt&&e.target.src!==d.alt)e.target.src=d.alt;else e.target.remove()}})),
-    h('div',{},h('b',{},d.title),h('span',{},d.author||''),h('span',{},note||[d.publisher,d.year].filter(Boolean).join('・'))));
+    h('div',{},h('b',{},d.title),h('span',{},d.author||''),h('span',{},note||[d.publisher,d.year].filter(Boolean).join(' · '))));
   async function go(){
     const q=inp.value.trim(),n=++seq;if(!q){out.replaceChildren(manual());return}
     stop();const isbn=to13(q);if(!isbn&&q.length<2)return;
-    out.replaceChildren(h('p',{class:'msg'},'検索中'));
+    out.replaceChildren(h('p',{class:'msg'},'Searching…'));
     try{
       let list,gfail=false;
       if(isbn){const d=await byISBN(isbn);list=d?[d]:[]}else ({list,gfail}=await byText(q));
       if(n!==seq)return;
       let busy=false;
       out.replaceChildren(...[
-        gfail&&h('p',{class:'msg'},'Google Booksに接続できませんでした。設定のキーを確認してください'),
-        ...list.map(d=>resRow(d,async()=>{if(busy)return;busy=true;try{const r=await addFound(d);await back();openBook(r.b);if(r.dup)toast('すでに本棚にあります')}finally{busy=false}})),
-        !list.length&&h('p',{class:'msg'},'見つかりませんでした'),
-        !isbn&&!kv.gkey&&isJa(q)&&h('p',{class:'msg'},'日本語の本は、記録画面でGoogle Booksのキーを設定すると見つかりやすくなります。裏表紙のバーコードならキーなしで追加できます。'),
+        gfail&&h('p',{class:'msg'},'Couldn’t reach Google Books. Check the key in settings.'),
+        ...list.map(d=>resRow(d,async()=>{if(busy)return;busy=true;try{const r=await addFound(d);await back();openBook(r.b);if(r.dup)toast('Already on your shelf')}finally{busy=false}})),
+        !list.length&&h('p',{class:'msg'},'No books found'),
+        !isbn&&!kv.gkey&&isJa(q)&&h('p',{class:'msg'},'To find more Japanese books, add a Google Books key on the stats screen. Scanning the barcode works without one.'),
         manual(isbn?{isbn}:{title:q})].filter(Boolean));
-    }catch(e){if(n===seq)out.replaceChildren(h('p',{class:'msg'},navigator.onLine?'検索できませんでした。少し待ってからもう一度お試しください':'オフラインです。手入力なら追加できます'),manual({title:q}))}
+    }catch(e){if(n===seq)out.replaceChildren(h('p',{class:'msg'},navigator.onLine?'Search failed. Wait a moment and try again.':'You’re offline. You can still add a book manually.'),manual({title:q}))}
   }
-  const el=page('',h('div',{class:'bar'},ib('back','戻る',()=>back()),h('div',{class:'fld'},inp,ib('code','バーコードを読み取る',scan))),
+  const el=page('',h('div',{class:'bar'},ib('back','Back',()=>back()),h('div',{class:'fld'},inp,ib('code','Scan a barcode',scan))),
     h('div',{class:'body'},seg,cam,out));
   el.cleanup=()=>{seq++;clearTimeout(timer);stop()};
   out.append(manual());inp.focus();
@@ -547,17 +550,17 @@ function addPage(){
 function formPage(b,pre={}){
   const v=b||pre;let img=null;
   const f=(k,l,o={})=>{const i=h('input',{value:v[k]||'',...o,'data-k':k});return h('label',{class:'f'},h('span',{},l),i)};
-  const box=h('div',{},f('title','題名'),f('author','著者'),f('publisher','出版社'),f('pages','ページ数',{inputmode:'numeric'}),f('isbn','ISBN',{inputmode:'numeric'}));
-  const cov=h('button',{class:'lnk',type:'button',onclick:()=>shoot(async(blob,r,canvas)=>{img={blob,canvas};cov.textContent='表紙を選び直す（選択済み）'},'cover')},b&&(b.cover||b.coverUrl)?'表紙の写真を変える':'表紙の写真を付ける');
-  page('',h('div',{class:'bar'},ib('back','戻る',()=>back()),h('div',{class:'sp1'}),h('button',{class:'pri sm',type:'button',onclick:async()=>{
+  const box=h('div',{},f('title','Title'),f('author','Author'),f('publisher','Publisher'),f('pages','Pages',{inputmode:'numeric'}),f('isbn','ISBN',{inputmode:'numeric'}));
+  const cov=h('button',{class:'lnk',type:'button',onclick:()=>shoot(async(blob,r,canvas)=>{img={blob,canvas};cov.textContent='Cover selected. Choose another'},'cover')},b&&(b.cover||b.coverUrl)?'Change cover photo':'Add cover photo');
+  page('',h('div',{class:'bar'},ib('back','Back',()=>back()),h('div',{class:'sp1'}),h('button',{class:'pri sm',type:'button',onclick:async()=>{
     const g={};box.querySelectorAll('input').forEach(i=>g[i.dataset.k]=i.value.trim());
-    if(!g.title){toast('題名を入れてください');box.querySelector('input').focus();return}
+    if(!g.title){toast('Enter a title');box.querySelector('input').focus();return}
     g.pages=parseInt(g.pages.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)))||0;g.isbn=to13(g.isbn)||g.isbn;
     const t=b||create(g,kv.addTo);if(b)Object.assign(b,g);
     if(img){t.coverUrl='';putCover(t,img.canvas,img.blob)}
     await save(t);await back();
     if(b)render();else{if(layers.length)await back();openBook(t);if(!t.cover&&t.isbn)fetchCover(t,[]).then(ok=>ok&&render())}
-  }},'保存')),h('div',{class:'body'},box,cov));
+  }},'Save')),h('div',{class:'body'},box,cov));
   if(!b&&!v.title)box.querySelector('input').focus();
 }
 
@@ -566,7 +569,7 @@ function shoot(done,kind){
   const i=h('input',{type:'file',accept:'image/*',style:'display:none'});
   if(kind==='spine')i.setAttribute('capture','environment');
   i.onchange=async()=>{const f=i.files[0];i.remove();if(!f)return;let bm;
-    try{bm=await createImageBitmap(f,{imageOrientation:'from-image'})}catch(e){toast('この画像は開けませんでした');return}
+    try{bm=await createImageBitmap(f,{imageOrientation:'from-image'})}catch(e){toast('Couldn’t open this image');return}
     cropPage(bm,kind,done)};
   document.body.append(i);i.click();
 }
@@ -585,8 +588,8 @@ function cropPage(bm,kind,done){
     e.onpointerup=e.onpointercancel=()=>off=null;return e});
   function draw(){const d='M'+pts.map(p=>p.join(' ')).join('L')+'Z';line.setAttribute('d',d);shade.setAttribute('d','M0 0H1V1H0Z'+d);hs.forEach((e,i)=>{e.style.left=pts[i][0]*100+'%';e.style.top=pts[i][1]*100+'%'})}
   wrap.append(view,svg,...hs);
-  page('',h('div',{class:'bar'},ib('back','戻る',()=>back()),h('div',{class:'sp1'},h('span',{class:'mt'},kind==='spine'?'背表紙の四隅に合わせる':'表紙の四隅に合わせる')),
-    h('button',{class:'pri sm',type:'button',onclick:async()=>{const c=warp(src,sg,pts);const bl=await new Promise(r=>c.toBlob(r,'image/webp',.88));await back();await done(bl,c.width/c.height,c)}},'決定')),area);
+  page('',h('div',{class:'bar'},ib('back','Back',()=>back()),h('div',{class:'sp1'},h('span',{class:'mt'},kind==='spine'?'Match the spine’s corners':'Match the cover’s corners')),
+    h('button',{class:'pri sm',type:'button',onclick:async()=>{const c=warp(src,sg,pts);const bl=await new Promise(r=>c.toBlob(r,'image/webp',.88));await back();await done(bl,c.width/c.height,c)}},'Done')),area);
   const s=getComputedStyle(area),aw=area.clientWidth-parseFloat(s.paddingLeft)*2,ah=area.clientHeight-parseFloat(s.paddingTop)*2,k=Math.min(aw/src.width,ah/src.height);
   view.width=src.width;view.height=src.height;view.style.width=src.width*k+'px';view.style.height=src.height*k+'px';view.getContext('2d').drawImage(src,0,0);draw();
 }
@@ -612,30 +615,30 @@ function recordPage(){
   function draw(){
     const L=books.filter(b=>b.status==='read'&&(b.finished||'').startsWith(y+'-')),m=Array(12).fill(0);
     L.forEach(b=>m[+b.finished.slice(5,7)-1]++);const mx=Math.max(1,...m),pg=L.reduce((s,b)=>s+(b.pages||0),0);
-    const prev=ib('back','前の年',()=>{y--;draw()}),next=ib('fwd','次の年',()=>{y++;draw()});if(y>=new Date().getFullYear()){next.disabled=true;next.style.opacity=.25}
+    const prev=ib('back','Previous year',()=>{y--;draw()}),next=ib('fwd','Next year',()=>{y++;draw()});if(y>=new Date().getFullYear()){next.disabled=true;next.style.opacity=.25}
     const file=h('input',{type:'file',accept:'.json,application/json',style:'display:none',onchange:e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f).then(draw)}});
-    const key=h('input',{type:'text',value:kv.gkey,placeholder:'未設定','aria-label':'Google BooksのAPIキー',autocomplete:'off',spellcheck:'false',onchange:()=>{setKV('gkey',key.value.trim());toast(key.value.trim()?'キーを保存しました':'キーを消しました')}});
+    const key=h('input',{type:'text',value:kv.gkey,placeholder:'Not set','aria-label':'Google Books API key',autocomplete:'off',spellcheck:'false',onchange:()=>{setKV('gkey',key.value.trim());toast(key.value.trim()?'Key saved':'Key removed')}});
     yr.replaceChildren(prev,h('span',{},y),next);
     body.replaceChildren(
-      h('div',{class:'big'},h('div',{},h('b',{},L.length),h('span',{},'冊')),h('div',{},h('b',{},pg.toLocaleString()),h('span',{},'ページ'))),
-      h('div',{class:'bars',role:'img','aria-label':m.map((n,i)=>`${i+1}月${n}冊`).join('、')},m.map((n,i)=>h('div',{},n?h('em',{},n):null,h('i',{class:n?'':'z',style:n?`height:${n/mx*100}px`:''}),i+1))),
+      h('div',{class:'big'},h('div',{},h('b',{},L.length),h('span',{},L.length===1?'book':'books')),h('div',{},h('b',{},pg.toLocaleString()),h('span',{},'pages'))),
+      h('div',{class:'bars',role:'img','aria-label':m.map((n,i)=>`${MON[i]}: ${n}`).join(', ')},m.map((n,i)=>h('div',{},n?h('em',{},n):null,h('i',{class:n?'':'z',style:n?`height:${n/mx*100}px`:''}),i+1))),
       h('div',{class:'set'},
-        h('button',{type:'button',onclick:()=>exportFile().then(draw)},'バックアップを書き出す',h('small',{},kv.backup?'前回 '+fmt(kv.backup):'まだありません')),
-        h('button',{type:'button',onclick:()=>file.click()},'バックアップを読み込む'),
-        h('label',{},'Google Booksのキー',key)),file);
+        h('button',{type:'button',onclick:()=>exportFile().then(draw)},'Export backup',h('small',{},kv.backup?'Last: '+fmt(kv.backup):'None yet')),
+        h('button',{type:'button',onclick:()=>file.click()},'Import backup'),
+        h('label',{},'Google Books key',key)),file);
   }
-  page('',h('div',{class:'bar'},ib('back','戻る',()=>back()),h('div',{class:'sp1'}),yr),body);draw();
+  page('',h('div',{class:'bar'},ib('back','Back',()=>back()),h('div',{class:'sp1'}),yr),body);draw();
 }
 const b64=b=>new Promise((ok,ng)=>{if(!b)return ok(null);const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>ng(r.error);r.readAsDataURL(b)});
 const unb64=s=>{const m=/^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(s||'');if(!m)return null;const t=atob(m[2]),a=new Uint8Array(t.length);for(let i=0;i<t.length;i++)a[i]=t.charCodeAt(i);return new Blob([a],{type:m[1]})};
 async function exportFile(){
-  if(!books.length){toast('まだ本がありません');return}
+  if(!books.length){toast('No books yet');return}
   const parts=['{"app":"hondana","version":1,"at":"'+new Date().toISOString()+'","books":['];
   for(let i=0;i<books.length;i++){const b=books[i];parts.push((i?',':'')+JSON.stringify({...b,cover:await b64(b.cover),photo:await b64(b.photo)}))}
   parts.push(']}');
   const a=h('a',{href:URL.createObjectURL(new Blob(parts,{type:'application/json'})),download:`hondana-${today()}.json`});
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-  await setKV('backup',Date.now());render();toast('ダウンロードに保存しました');
+  await setKV('backup',Date.now());render();toast('Saved to Downloads');
 }
 async function importFile(f){
   try{
@@ -643,8 +646,8 @@ async function importFile(f){
     const list=d.books.filter(x=>x&&typeof x.id==='string'&&typeof x.title==='string').map(x=>({...x,cover:unb64(x.cover),photo:unb64(x.photo),coverUrl:/^https:\/\/ndlsearch\.ndl\.go\.jp\/thumbnail\/\d{13}\.jpg$/.test(x.coverUrl||'')?x.coverUrl:'',status:ST.some(s=>s[0]===x.status)?x.status:'want',genres:Array.isArray(x.genres)?x.genres.map(String):[],memos:Array.isArray(x.memos)?x.memos:[]}));
     await tx('books','readwrite',s=>{list.forEach(b=>s.put(b))});
     const m=new Map(books.map(b=>[b.id,b]));list.forEach(b=>m.set(b.id,b));books=[...m.values()];
-    render();toast(list.length+'冊を読み込みました');
-  }catch(e){toast('Hondanaのバックアップとして読み込めませんでした')}
+    render();toast(list.length+(list.length===1?' book':' books')+' imported');
+  }catch(e){toast('This isn’t a Hondana backup file')}
 }
 
 /* ---------- start ---------- */
@@ -654,7 +657,7 @@ async function importFile(f){
     books=await tx('books','readonly',s=>s.getAll());
     for(const k of Object.keys(kv)){const v=await tx('kv','readonly',s=>s.get(k));if(v!==undefined)kv[k]=v}
     render();
-  }catch(e){app.append(h('div',{class:'empty'},'データを開けませんでした。シークレットモードでは使えません。'))}
+  }catch(e){app.append(h('div',{class:'empty'},'Couldn’t open your library. Hondana doesn’t work in Incognito mode.'))}
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
 })();
 </script>

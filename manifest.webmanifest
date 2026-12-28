@@ -1,8 +1,8 @@
 {
   "name": "Hondana",
   "short_name": "Hondana",
-  "description": "背表紙で並べる読書記録",
-  "lang": "ja",
+  "description": "A reading log arranged by book spines",
+  "lang": "en",
   "id": "./",
   "start_url": "./",
   "scope": "./",

@@ -245,7 +245,8 @@ function look(b){
   const c1=b.colors?b.colors[0]:PAL[v%PAL.length];
   let c2=b.colors?b.colors[1]:PAL[(v*5+3)%PAL.length];
   if(con(c1,c2)<1.25)c2=readable(c1);
-  let kind=v%5;if(kind===4&&!b.cover)kind=2;
+  let kind=v%5;const img=b.cover||b.coverUrl;if(kind===4&&!img)kind=2;
+  if(!b.colors&&b.coverUrl&&v%2)kind=4;
   const small=/文庫|新書|ブックス|bunko/i.test((b.series||'')+(b.publisher||''));
   const height=b.photo?.94:small?.78+(s>>8)%5/100:.86+(s>>8)%15/100;
   const width=b.photo?b.photoR*height:Math.min(.18,Math.max(.085,.065+(b.pages||240)*.00016));
@@ -261,10 +262,11 @@ function bookEl(b,onclick){
   const vars=`--c:${css(L.c1)};--c2:${css(L.c2)};--i:${css(L.i)};--i2:${css(L.i2)};--h:${L.height.toFixed(3)};--w:${L.width.toFixed(4)};--cw:${L.cw.toFixed(3)};--fs:${fs.toFixed(2)}cqh;--as:${as.toFixed(2)}cqh`;
   const sp=b.photo?h('div',{class:'sp photo'},h('img',{src:url(b.photo),alt:'',loading:'lazy'}))
     :h('div',{class:`sp v${L.kind} ${L.serif?'serif':''}`},
-      L.kind===4&&h('div',{class:'sl',style:`background-image:url(${url(b.cover)})`}),
+      L.kind===4&&h('div',{class:'sl',style:`background-image:url(${b.coverUrl||url(b.cover)})`}),
       h('div',{class:'t'},b.title),b.author&&h('div',{class:'a'},name));
-  const cv=b.cover?h('div',{class:'cv'},h('img',{src:url(b.cover),alt:'',loading:'lazy'}))
-    :h('div',{class:'cv gc '+(L.serif?'serif':'')},h('b',{},b.title),h('span',{},b.author||''));
+  const made=()=>h('div',{class:'cv gc '+(L.serif?'serif':'')},h('b',{},b.title),h('span',{},b.author||''));
+  const stored=()=>b.cover?h('div',{class:'cv'},h('img',{src:url(b.cover),alt:'',loading:'lazy'})):made();
+  const cv=b.coverUrl?h('div',{class:'cv'},h('img',{src:b.coverUrl,alt:'',loading:'lazy',referrerpolicy:'no-referrer',onerror:()=>cv.replaceWith(stored())})):stored();
   return h('button',{class:'bk',type:'button',style:vars,'data-id':b.id,'aria-label':b.title+(b.author?' '+b.author:''),onclick},sp,cv);
 }
 
@@ -386,7 +388,8 @@ const to13=s=>{s=s.replace(/[-\s]/g,'').toUpperCase();if(/^97[89]\d{10}$/.test(s
 const cleanAuthor=a=>(a||'').split(/\s*[;；]\s*|\s{1,}(?=[^\s,，／/]+[,，／/])/).map(x=>{
   x=x.replace(/[,，]?\s*\d{4}-(\d{4})?\.?/g,'').replace(/[／/]?(著|作|訳|編|編著|監修|絵|文|他)$/,'').trim();
   return isJa(x)?x.replace(/[,，／/\s]+/g,''):x.replace(/[／/]+$/,'')}).filter(Boolean).slice(0,3).join('、');
-const ndl=i=>'https://images.weserv.nl/?url='+encodeURIComponent(`ssl:ndlsearch.ndl.go.jp/thumbnail/${i}.jpg`)+'&h=200&we';
+// 国立国会図書館の書影は、公式の案内どおり<img>で直接表示する
+const ndl=i=>`https://ndlsearch.ndl.go.jp/thumbnail/${i}.jpg`;
 function fromBD(r){
   if(!r)return null;const s=r.summary;let pages=0;
   const ex=r.onix&&r.onix.DescriptiveDetail&&r.onix.DescriptiveDetail.Extent;
@@ -397,10 +400,12 @@ function fromOL(d,isbn){
   const e=d.editions&&d.editions.docs&&d.editions.docs[0]||{};
   const one=!!isbn;let title=(one&&e.title)||d.title||'';
   if(isJa(title))title=title.replace(/\s*\([\x20-\x7e\u00c0-\u024f]+\)$/,'');
-  const cid=(one&&e.cover_i)||d.cover_i;
+  // 作品単位の表紙とページ数は海外版のことが多いので、和書には使わない
+  const ja=isJa(title)||(isbn||'').startsWith('9784');
+  const cid=(one&&e.cover_i)||(ja?0:d.cover_i);
   const es=(e.isbn||[]).map(to13).filter(Boolean),jp=isJa(title)?es.find(x=>x.startsWith('9784')):'',ei=jp||es[0]||'';
   const same=e.title&&e.title.toLowerCase()===(d.title||'').toLowerCase();
-  return {title,author:(d.author_name||[]).filter((x,i,a)=>a.indexOf(x)===i).slice(0,2).join('、'),publisher:(e.publisher||[])[0]||'',isbn:isbn||(same||jp?ei:''),pages:d.number_of_pages_median||0,year:d.first_publish_year||'',
+  return {title,author:(d.author_name||[]).filter((x,i,a)=>a.indexOf(x)===i).slice(0,2).join('、'),publisher:(e.publisher||[])[0]||'',isbn:isbn||(same||jp?ei:''),pages:ja?0:d.number_of_pages_median||0,year:d.first_publish_year||'',
     thumb:jp?ndl(jp):cid?`https://covers.openlibrary.org/b/id/${cid}-M.jpg`:'',covers:cid?[`https://covers.openlibrary.org/b/id/${cid}-L.jpg`]:[]};
 }
 function fromG(v){
@@ -413,7 +418,9 @@ const OLF='fields=title,author_name,cover_i,number_of_pages_median,first_publish
 const G='https://www.googleapis.com/books/v1/volumes?';
 const src={
   bd:async i=>fromBD((await getJSON('https://api.openbd.jp/v1/get?isbn='+i))[0]),
-  ol:async i=>{const d=(await getJSON(`https://openlibrary.org/search.json?q=isbn:${i}&limit=1&${OLF}`)).docs[0];return d?fromOL(d,i):null},
+  ol:async i=>{const d=(await getJSON(`https://openlibrary.org/search.json?q=isbn:${i}&limit=1&${OLF}`)).docs[0];if(!d)return null;const b=fromOL(d,i);
+    try{const e=await getJSON(`https://openlibrary.org/isbn/${i}.json`,5000);if(e.number_of_pages)b.pages=e.number_of_pages}catch(e){}
+    return b},
   g:async i=>{if(!kv.gkey)return null;const r=await getJSON(`${G}q=isbn:${i}&maxResults=1&key=${encodeURIComponent(kv.gkey)}`);return r.items?{...fromG(r.items[0]),isbn:i}:null}
 };
 async function byISBN(i){
@@ -446,7 +453,9 @@ async function shrink(blob,max=560){
 function putCover(b,canvas,blob){b.cover=blob;b.coverR=Math.min(1.5,Math.max(.45,canvas.width/canvas.height));b.colors=palette(canvas)}
 async function fetchCover(b,covers){
   const list=[...covers];
-  if((b.isbn||'').startsWith('9784'))list.splice(0,0,`https://ndlsearch.ndl.go.jp/thumbnail/${b.isbn}.jpg`);
+  const jp=(b.isbn||'').startsWith('9784');
+  if(jp){const im=await new Promise(r=>{const x=new Image();x.referrerPolicy='no-referrer';x.onload=()=>r(x);x.onerror=()=>r(null);x.src=ndl(b.isbn)});
+    if(im&&im.naturalWidth>40){b.coverUrl=ndl(b.isbn);b.coverR=Math.min(1.5,Math.max(.45,im.naturalWidth/im.naturalHeight));await save(b)}}
   else if(b.isbn&&!list.length)list.push(`https://covers.openlibrary.org/b/isbn/${b.isbn}-L.jpg?default=false`);
   for(const u of list){
     // 画像を端末に保存するにはCORSが必要なため、非対応の配信元は画像プロキシ経由で取得する
@@ -456,10 +465,10 @@ async function fetchCover(b,covers){
         const r=await fetch(v,{signal:c.signal});const bl=r.ok&&await r.blob();clearTimeout(t);
         if(!bl||bl.size<1500)continue;
         const s=await shrink(bl);if(s.canvas.width<40)continue;
-        putCover(b,s.canvas,s.blob);await save(b);return true}catch(e){}
+        const keep=b.coverR;putCover(b,s.canvas,s.blob);if(b.coverUrl)b.coverR=keep;await save(b);return true}catch(e){}
     }
   }
-  return false;
+  return !!b.coverUrl;
 }
 function create(d,status){
   const b={id:uid(),title:d.title,author:d.author||'',publisher:d.publisher||'',series:d.series||'',isbn:d.isbn||'',pages:+d.pages||0,status:'want',genres:genre?[genre]:[],rating:0,finished:'',added:Date.now(),memos:[],cover:null,photo:null,colors:null,design:0};
@@ -538,13 +547,13 @@ function formPage(b,pre={}){
   const v=b||pre;let img=null;
   const f=(k,l,o={})=>{const i=h('input',{value:v[k]||'',...o,'data-k':k});return h('label',{class:'f'},h('span',{},l),i)};
   const box=h('div',{},f('title','題名'),f('author','著者'),f('publisher','出版社'),f('pages','ページ数',{inputmode:'numeric'}),f('isbn','ISBN',{inputmode:'numeric'}));
-  const cov=h('button',{class:'lnk',type:'button',onclick:()=>shoot(async(blob,r,canvas)=>{img={blob,canvas};cov.textContent='表紙を選び直す（選択済み）'},'cover')},b&&b.cover?'表紙の写真を変える':'表紙の写真を付ける');
+  const cov=h('button',{class:'lnk',type:'button',onclick:()=>shoot(async(blob,r,canvas)=>{img={blob,canvas};cov.textContent='表紙を選び直す（選択済み）'},'cover')},b&&(b.cover||b.coverUrl)?'表紙の写真を変える':'表紙の写真を付ける');
   page('',h('div',{class:'bar'},ib('back','戻る',()=>back()),h('div',{class:'sp1'}),h('button',{class:'pri sm',type:'button',onclick:async()=>{
     const g={};box.querySelectorAll('input').forEach(i=>g[i.dataset.k]=i.value.trim());
     if(!g.title){toast('題名を入れてください');box.querySelector('input').focus();return}
     g.pages=parseInt(g.pages.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)))||0;g.isbn=to13(g.isbn)||g.isbn;
     const t=b||create(g,kv.addTo);if(b)Object.assign(b,g);
-    if(img)putCover(t,img.canvas,img.blob);
+    if(img){t.coverUrl='';putCover(t,img.canvas,img.blob)}
     await save(t);await back();
     if(b)render();else{if(layers.length)await back();openBook(t);if(!t.cover&&t.isbn)fetchCover(t,[]).then(ok=>ok&&render())}
   }},'保存')),h('div',{class:'body'},box,cov));
@@ -630,7 +639,7 @@ async function exportFile(){
 async function importFile(f){
   try{
     const d=JSON.parse(await f.text());if(d.app!=='hondana'||!Array.isArray(d.books))throw 0;
-    const list=d.books.filter(x=>x&&typeof x.id==='string'&&typeof x.title==='string').map(x=>({...x,cover:unb64(x.cover),photo:unb64(x.photo),status:ST.some(s=>s[0]===x.status)?x.status:'want',genres:Array.isArray(x.genres)?x.genres.map(String):[],memos:Array.isArray(x.memos)?x.memos:[]}));
+    const list=d.books.filter(x=>x&&typeof x.id==='string'&&typeof x.title==='string').map(x=>({...x,cover:unb64(x.cover),photo:unb64(x.photo),coverUrl:/^https:\/\/ndlsearch\.ndl\.go\.jp\/thumbnail\/\d{13}\.jpg$/.test(x.coverUrl||'')?x.coverUrl:'',status:ST.some(s=>s[0]===x.status)?x.status:'want',genres:Array.isArray(x.genres)?x.genres.map(String):[],memos:Array.isArray(x.memos)?x.memos:[]}));
     await tx('books','readwrite',s=>{list.forEach(b=>s.put(b))});
     const m=new Map(books.map(b=>[b.id,b]));list.forEach(b=>m.set(b.id,b));books=[...m.values()];
     render();toast(list.length+'冊を読み込みました');

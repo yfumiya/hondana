@@ -45,11 +45,12 @@ sup{font-size:.68em;font-weight:500;margin-left:2px;vertical-align:super;line-he
 .shelf h2{margin:0;padding:0 var(--pad);font-size:17px;font-weight:700;line-height:1.5;letter-spacing:-.01em}
 .row{flex:1;min-height:0;container-type:size;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .row::-webkit-scrollbar,.gen::-webkit-scrollbar{display:none}
-.in{height:100%;width:max-content;display:flex;align-items:flex-end;gap:2.2cqh;padding:12px var(--pad) 5px}
+.in{height:100%;width:max-content;display:flex;align-items:flex-end;gap:.6cqh;padding:12px var(--pad) 5px}
 .app.open .shelves{flex:none;height:min(40dvh,340px);display:block;padding-bottom:10px}
 .app.open .shelf{height:100%}
 .app.open .shelf:not(.on){display:none}
 .bk{position:relative;flex:none;height:calc(var(--h)*92cqh);width:calc(var(--w)*92cqh);transition:width .34s cubic-bezier(.3,.8,.3,1);box-shadow:0 1px 3px rgb(0 0 0/.2),0 0 0 .5px rgb(0 0 0/.12);border-radius:1px;overflow:hidden;background:var(--c)}
+.covers .in{gap:1.2cqh}
 .covers .bk,.bk.sel{width:calc(var(--cw)*var(--h)*92cqh)}
 .bk>*{position:absolute;inset:0;transition:opacity .22s}
 .bk .cv{opacity:0;pointer-events:none}

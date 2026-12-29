@@ -55,6 +55,14 @@ sup{font-size:.68em;font-weight:500;margin-left:2px;vertical-align:super;line-he
 .app.open .shelf:not(.on){display:none}
 .bk{position:relative;flex:none;height:calc(var(--h)*var(--z)*92cqh);width:calc(var(--w)*var(--z)*92cqh);transition:width .34s cubic-bezier(.3,.8,.3,1);box-shadow:0 1px 3px rgb(0 0 0/.2),0 0 0 .5px rgb(0 0 0/.12);border-radius:1px;overflow:hidden;background:var(--c)}
 .covers .in{gap:1.2cqh}
+/* 表紙表示：円の上を回るように並べる。動きは buildFlow() がスクロール位置に結びつける */
+.flow .in{padding-inline:50cqw}
+.flow .row{scroll-snap-type:x mandatory}
+.flow .row.flat{scroll-snap-type:none}.flow .row.flat .in{padding-inline:100cqw}
+.flow .bk{scroll-snap-align:center;transition:none}
+.flow .row:not(.flat) .bk{overflow:visible;background:none;box-shadow:none;pointer-events:none}
+.flow .row:not(.flat) .bk .sp{display:none}
+.flow .row:not(.flat) .bk .cv{opacity:0;transition:none;pointer-events:auto;overflow:hidden;border-radius:1px;transform-origin:50% 100%;box-shadow:0 3px 9px rgb(0 0 0/.24),0 0 0 .5px rgb(0 0 0/.14)}
 .covers .bk,.bk.sel{width:calc(var(--cw)*var(--h)*var(--z)*92cqh)}
 .bk{user-select:none;-webkit-user-select:none;touch-action:pan-x pan-y}.bk img{pointer-events:none}
 .bk.drag{z-index:3;transition:none;box-shadow:0 10px 22px rgb(0 0 0/.34),0 0 0 .5px rgb(0 0 0/.15)}
@@ -292,11 +300,49 @@ function byOrder(s){
 const allGenres=()=>{const m=new Map();books.forEach(b=>(b.genres||[]).forEach(g=>m.set(g,(m.get(g)||0)+1)));return [...m].sort((a,b)=>b[1]-a[1])};
 const needBackup=()=>books.length>=5&&Date.now()-(kv.backup||Math.min(...books.map(b=>b.added)))>30*864e5;
 let drag=null,renderLater=false;
+/* ---------- cover view: books ride on a circle, largest at the front ---------- */
+const flowOn=()=>kv.mode==='cover'&&!openId&&'ViewTimeline' in window;
+let flows=[];
+// 表示を切り替えても見ていた本を見失わないよう、棚ごとに目印の本を選ぶ
+function anchors(){
+  return [...app.querySelectorAll('.row')].map(row=>{const r=row.getBoundingClientRect(),x=flowOn()?r.left+r.width/2:r.left+20;
+    return row.scrollLeft<2&&!flowOn()?row.querySelector('.bk'):[...row.querySelectorAll('.bk')].find(e=>e.getBoundingClientRect().right>=x)}).filter(Boolean);
+}
+const toMiddle=(row,el)=>{row.scrollLeft+=el.getBoundingClientRect().left+el.offsetWidth/2-row.getBoundingClientRect().left-row.clientWidth/2};
+function syncFlow(keep=[]){
+  flows.forEach(f=>f());flows=[];
+  const on=flowOn();app.classList.toggle('flow',on);
+  if(on)flows=[...app.querySelectorAll('.row')].map(buildFlow);
+  keep.forEach(el=>{const row=el.closest('.row');if(row&&!openId){if(on)toMiddle(row,el);else{const t=()=>toMiddle(row,el);t();setTimeout(t,360)}}});
+}
+function buildFlow(row){
+  const bks=[...row.querySelectorAll('.bk')],W=row.clientWidth;if(!bks.length||!W)return ()=>{};
+  const unit=bks.reduce((t,b)=>t+b.offsetWidth,0)/bks.length+3,X=W*.46,run=new Map();
+  const start=bk=>{
+    const cv=bk.querySelector('.cv');if(!cv)return;
+    const total=3*W+bk.offsetWidth,N=72,move=[],order=[];
+    for(let i=0;i<=N;i++){
+      const dx=(.5-i/N)*total,n=dx/unit,a=Math.max(-Math.PI/2,Math.min(Math.PI/2,n*.5)),e=Math.exp(-n*n*.72),sc=.45+.55*e; // 中央1、隣は約0.7
+      move.push({offset:i/N,opacity:Math.max(0,Math.min(1,(3.9-Math.abs(n))*3)),
+        transform:`translate(${(X*Math.sin(a)-dx).toFixed(2)}px,${((sc-1)*16).toFixed(2)}px) perspective(620px) scale(${sc.toFixed(4)}) rotateY(${(a*30).toFixed(2)}deg)`});
+      order.push({offset:i/N,zIndex:Math.round(100-Math.min(9,Math.abs(n))*10)});
+    }
+    const timeline=new ViewTimeline({subject:bk,axis:'inline',inset:[CSS.px(-W),CSS.px(-W)]}),o={timeline,fill:'both',easing:'linear'};
+    run.set(bk,[cv.animate(move,o),bk.animate(order,o)]);
+  };
+  const stop=bk=>{(run.get(bk)||[]).forEach(a=>a.cancel());run.delete(bk)};
+  // 遠くの本まで動かし続けないよう、近くに来た本だけ結びつける
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)stop(e.target);else if(!run.has(e.target))start(e.target)}),{root:row,rootMargin:'0px 150% 0px 150%'});
+  bks.forEach(b=>io.observe(b));
+  return ()=>{io.disconnect();[...run.keys()].forEach(stop)};
+}
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(flowOn()&&!drag)syncFlow(anchors())},150)});
+
 function render(){
   if(drag){renderLater=true;return}
   const scroll={};app.querySelectorAll('.row').forEach(r=>scroll[r.dataset.s]=r.scrollLeft);
   const gs=allGenres();if(genre&&!gs.some(g=>g[0]===genre))genre=null;
-  const mb=(m,l)=>h('button',{type:'button','aria-pressed':String(kv.mode===m),'aria-label':l,onclick:()=>{setKV('mode',m);app.classList.toggle('covers',m==='cover');app.querySelectorAll('#mode button').forEach((x,i)=>x.setAttribute('aria-pressed',String((i===0)===(m==='spine'))))}},icon(m,22));
+  const mb=(m,l)=>h('button',{type:'button','aria-pressed':String(kv.mode===m),'aria-label':l,onclick:()=>{if(kv.mode===m)return;const keep=anchors();setKV('mode',m);app.classList.toggle('covers',m==='cover');syncFlow(keep);app.querySelectorAll('#mode button').forEach((x,i)=>x.setAttribute('aria-pressed',String((i===0)===(m==='spine'))))}},icon(m,22));
   const head=h('header',{},h('div',{class:'brand'},'Hondana'),
     books.length>0&&h('div',{class:'seg',id:'mode'},mb('spine','Show spines'),mb('cover','Show covers')),
     ib('chart','Stats and settings',recordPage,needBackup()?'dot':''),ib('plus','Add a book',addPage));
@@ -318,7 +364,9 @@ function render(){
   app.replaceChildren(...kids);
   app.classList.toggle('rows',kv.layout==='rows');
   app.classList.toggle('covers',kv.mode==='cover');
+  app.classList.toggle('flow',flowOn());
   app.querySelectorAll('.row').forEach(r=>r.scrollLeft=scroll[r.dataset.s]||0);
+  syncFlow();
   if(openId)showOpen(false);else{app.classList.remove('open');if(peekId)peek(peekId)}
 }
 async function pick(g){if(openId)await back();genre=g;render()}
@@ -339,13 +387,15 @@ app.addEventListener('click',e=>{if(peekId&&!openId&&!e.target.closest('.bk'))pe
 function tap(id){if(!openId&&kv.mode==='spine'&&peekId!==id)return peek(id);openDetail(id)}
 function openDetail(id){if(openId===id)return back();peekId=null;const first=!openId;openId=id;if(first)layer(()=>{openId=null;closeDetail()});showOpen(true)}
 function closeDetail(){
+  const was=app.querySelector('.bk.sel');
   app.querySelectorAll('.bk.sel').forEach(e=>e.classList.remove('sel'));
   const d=app.querySelector('.det');if(d)d.remove();app.classList.remove('open');
+  syncFlow(was?[was]:[]);
 }
 function openBook(b){if(genre&&!(b.genres||[]).includes(genre))genre=null;peekId=null;render();requestAnimationFrame(()=>openDetail(b.id))}
 function showOpen(anim){
   const b=books.find(x=>x.id===openId);if(!b)return;
-  app.classList.add('open');
+  app.classList.add('open');syncFlow();
   app.querySelectorAll('.shelf').forEach(s=>s.classList.toggle('on',s.dataset.s===b.status));
   app.querySelectorAll('.bk').forEach(e=>e.classList.toggle('sel',e.dataset.id===b.id));
   const old=app.querySelector('.det'),top=old&&!anim?old.scrollTop:0,d=detail(b);
@@ -376,6 +426,10 @@ app.addEventListener('touchcancel',()=>{endPress();if(drag)dropBook()});
 function liftBook(el,x){
   if(!el.isConnected||openId)return;
   const row=el.closest('.row');
+  if(flowOn()){ // 並べ替える間だけ棚をまっすぐに戻す
+    const r=el.querySelector('.cv').getBoundingClientRect(),c=r.left+r.width/2,i=[...app.querySelectorAll('.row')].indexOf(row);
+    flows[i]();flows[i]=()=>{};row.classList.add('flat');row.scrollLeft+=el.getBoundingClientRect().left+el.offsetWidth/2-c;
+  }
   drag={el,row,x,x0:x,left:el.offsetLeft-row.scrollLeft,moved:false};
   el.classList.add('drag');if(navigator.vibrate)navigator.vibrate(18);
   moveBook();
@@ -408,7 +462,10 @@ function dropBook(){
     all.splice(p?all.indexOf(p)+1:n?all.indexOf(n):0,0,id);
     setKV('order',{...kv.order,[s]:all}).catch(()=>toast('Couldn’t save the new order'));
   }
-  if(renderLater){renderLater=false;setTimeout(render,180)}
+  if(row.classList.contains('flat')){
+    setTimeout(()=>{if(!row.isConnected||drag)return;row.classList.remove('flat');if(flowOn())syncFlow([...anchors().filter(a=>a.closest('.row')!==row),el])},190);
+  }
+  if(renderLater){renderLater=false;setTimeout(render,260)}
 }
 
 /* ---------- detail ---------- */

@@ -22,7 +22,8 @@ button{background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-c
 input:focus-visible,textarea:focus-visible{outline:none}
 [hidden]{display:none!important}
 svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.app{height:100dvh;max-width:720px;margin:0 auto;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+/* isolation：本の重なり順を本棚の中だけに閉じ込め、上に開く画面より前に出さない */
+.app{isolation:isolate;height:100dvh;max-width:720px;margin:0 auto;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 /* header */
 header{display:flex;align-items:center;gap:4px;padding:10px 8px 6px var(--pad)}
 .brand{font-weight:700;font-size:20px;letter-spacing:-.02em;margin-right:auto}
@@ -43,7 +44,7 @@ sup{font-size:.68em;font-weight:500;margin-left:2px;vertical-align:super;line-he
 .shelf{display:flex;flex-direction:column;min-height:0}
 .shelf:first-child{grid-column:1/-1}
 .shelf h2{margin:0;padding:0 var(--pad);font-size:17px;font-weight:700;line-height:1.5;letter-spacing:-.01em}
-.row{flex:1;min-height:0;container-type:size;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.row{isolation:isolate;flex:1;min-height:0;container-type:size;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .row::-webkit-scrollbar,.gen::-webkit-scrollbar{display:none}
 .in{height:100%;width:max-content;display:flex;align-items:flex-end;gap:.6cqh;padding:12px var(--pad) 5px}
 /* ホームでの本の大きさ。1で棚いっぱい */
